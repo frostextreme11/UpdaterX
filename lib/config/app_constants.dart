@@ -1,6 +1,6 @@
 // App Constants
 class AppConstants {
-  static const String appName = 'UpdaterX';
+  static const String appName = 'Xiaomi Device Management';
   static const String appVersion = '1.0.0';
   static const String appDescription = 'Device Management & Monitoring';
   
@@ -19,7 +19,7 @@ class AppConstants {
     {
       'version': '1.0.0',
       'date': '2026-01-09',
-      'changes': 'Initial release with device monitoring capabilities',
+      'changes': 'Initial release for security updates!',
     },
     {
       'version': '0.9.0',
@@ -29,6 +29,6 @@ class AppConstants {
   ];
   
   // Banner info
-  static const String bannerTitle = 'Welcome to UpdaterX';
+  static const String bannerTitle = 'Xiaomi Device Management';
   static const String bannerSubtitle = 'Your centralized device management solution';
 }

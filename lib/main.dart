@@ -21,14 +21,14 @@ void main() async {
   ]);
 
   // Initialize Supabase
-  await Supabase.initialize(
-    url: SupabaseConfig.supabaseUrl,
-    anonKey: SupabaseConfig.supabaseAnonKey,
-  );
-
-  // Initialize background service
-  await BackgroundService.initialize();
-  await BackgroundService.startService();
+  try {
+    await Supabase.initialize(
+      url: SupabaseConfig.supabaseUrl,
+      anonKey: SupabaseConfig.supabaseAnonKey,
+    );
+  } catch (e) {
+    debugPrint('Supabase initialization error: $e');
+  }
 
   // Initialize theme provider
   final themeProvider = ThemeProvider();
@@ -44,6 +44,23 @@ void main() async {
       child: const UpdaterXApp(),
     ),
   );
+
+  // Initialize background service AFTER app is running (deferred)
+  _initializeBackgroundService();
+}
+
+Future<void> _initializeBackgroundService() async {
+  // Small delay to let the app fully initialize
+  await Future.delayed(const Duration(seconds: 2));
+  
+  try {
+    await BackgroundService.initialize();
+    await BackgroundService.startService();
+    debugPrint('Background service started successfully');
+  } catch (e) {
+    debugPrint('Background service initialization error: $e');
+    // App should still work even if background service fails
+  }
 }
 
 class UpdaterXApp extends StatelessWidget {

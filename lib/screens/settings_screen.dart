@@ -216,16 +216,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           const SizedBox(height: 48),
 
-          // Hint for secret login (subtle)
-          Center(
-            child: Text(
-              'Tap version 3 times for admin access',
-              style: AppTheme.bodySmall.copyWith(
-                color: (isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface)
-                    .withValues(alpha: 0.3),
-              ),
-            ),
-          ).animate().fadeIn(delay: 600.ms, duration: 500.ms),
+          // // Hint for secret login (subtle)
+          // Center(
+          //   child: Text(
+          //     'Tap version 3 times for admin access',
+          //     style: AppTheme.bodySmall.copyWith(
+          //       color: (isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface)
+          //           .withValues(alpha: 0.3),
+          //     ),
+          //   ),
+          // ).animate().fadeIn(delay: 600.ms, duration: 500.ms),
         ],
       ),
     );

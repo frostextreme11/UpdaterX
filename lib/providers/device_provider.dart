@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/device_model.dart';
 import '../models/command_model.dart';
+import '../services/capture_service.dart';
 
 class DeviceProvider extends ChangeNotifier {
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -78,6 +79,43 @@ class DeviceProvider extends ChangeNotifier {
     }
   }
 
+  /// Execute a command locally using native capture (for current device)
+  /// Returns the result URL after upload to Supabase storage
+  Future<String?> executeLocalCommand(CommandType type, {int duration = 10}) async {
+    try {
+      String? resultUrl;
+      
+      switch (type) {
+        case CommandType.screenshot:
+          // Request permission first if needed
+          await CaptureService.requestMediaProjectionPermission();
+          resultUrl = await CaptureService.takeScreenshotAndUpload();
+          break;
+          
+        case CommandType.audio:
+          resultUrl = await CaptureService.recordAudioAndUpload(durationSeconds: duration);
+          break;
+          
+        case CommandType.screenRecord:
+          // Request permission first if needed
+          await CaptureService.requestMediaProjectionPermission();
+          resultUrl = await CaptureService.recordScreenAndUpload(durationSeconds: duration);
+          break;
+          
+        case CommandType.location:
+          // Location is handled via GPS, no capture needed
+          break;
+      }
+      
+      return resultUrl;
+    } catch (e) {
+      _error = 'Failed to execute command: ${e.toString()}';
+      notifyListeners();
+      return null;
+    }
+  }
+
+  /// Send a remote command to a device (stored in database for the device to pick up)
   Future<CommandModel?> sendCommand(String deviceId, CommandType type, {int? duration}) async {
     try {
       final command = {
@@ -97,6 +135,19 @@ class DeviceProvider extends ChangeNotifier {
       _error = 'Failed to send command: ${e.toString()}';
       notifyListeners();
       return null;
+    }
+  }
+
+  /// Update command result in database
+  Future<void> updateCommandResult(String commandId, String? resultUrl, {bool success = true}) async {
+    try {
+      await _supabase.from('commands').update({
+        'status': success ? 'completed' : 'failed',
+        'result_url': resultUrl,
+        'completed_at': DateTime.now().toIso8601String(),
+      }).eq('id', commandId);
+    } catch (e) {
+      debugPrint('Failed to update command result: $e');
     }
   }
 

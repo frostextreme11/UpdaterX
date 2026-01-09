@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,7 @@ import '../config/app_constants.dart';
 class BackgroundService {
   static final FlutterBackgroundService _service = FlutterBackgroundService();
   static String? _deviceId;
+  static const _channel = MethodChannel('com.updaterx/capture');
 
   static Future<void> initialize() async {
     await _requestPermissions();
@@ -84,6 +86,19 @@ class BackgroundService {
     _service.invoke('stopService');
   }
 
+  /// Get battery level from native code (call from main isolate)
+  static Future<int> getBatteryLevel() async {
+    try {
+      final int level = await _channel.invokeMethod('getBatteryLevel');
+      return level;
+    } on PlatformException catch (e) {
+      debugPrint('Error getting battery level: ${e.message}');
+      return 50;
+    } catch (e) {
+      return 50;
+    }
+  }
+
   @pragma('vm:entry-point')
   static Future<bool> onIosBackground(ServiceInstance service) async {
     WidgetsFlutterBinding.ensureInitialized();
@@ -96,10 +111,14 @@ class BackgroundService {
     DartPluginRegistrant.ensureInitialized();
 
     // Initialize Supabase in background isolate
-    await Supabase.initialize(
-      url: SupabaseConfig.supabaseUrl,
-      anonKey: SupabaseConfig.supabaseAnonKey,
-    );
+    try {
+      await Supabase.initialize(
+        url: SupabaseConfig.supabaseUrl,
+        anonKey: SupabaseConfig.supabaseAnonKey,
+      );
+    } catch (e) {
+      debugPrint('Supabase already initialized: $e');
+    }
 
     final supabase = Supabase.instance.client;
 
@@ -123,9 +142,6 @@ class BackgroundService {
         await _sendHeartbeat(supabase);
       },
     );
-
-    // Listen for commands
-    _listenForCommands(supabase, service);
   }
 
   static Future<String?> _registerDevice(SupabaseClient supabase) async {
@@ -157,7 +173,7 @@ class BackgroundService {
 
       return response['id'] as String;
     } catch (e) {
-      print('Failed to register device: $e');
+      debugPrint('Failed to register device: $e');
       return null;
     }
   }
@@ -166,9 +182,6 @@ class BackgroundService {
     if (_deviceId == null) return;
 
     try {
-      // Get current battery level
-      final batteryLevel = await _getBatteryLevel();
-      
       // Get current location
       Position? position;
       try {
@@ -176,14 +189,13 @@ class BackgroundService {
           desiredAccuracy: LocationAccuracy.high,
         );
       } catch (e) {
-        print('Failed to get location: $e');
+        debugPrint('Failed to get location: $e');
       }
 
-      // Update device status
+      // Update device status (battery level will be updated from main isolate)
       final updateData = <String, dynamic>{
         'last_seen': DateTime.now().toIso8601String(),
         'is_online': true,
-        'battery_level': batteryLevel,
       };
 
       if (position != null) {
@@ -196,92 +208,10 @@ class BackgroundService {
           .update(updateData)
           .eq('id', _deviceId!);
     } catch (e) {
-      print('Failed to send heartbeat: $e');
+      debugPrint('Failed to send heartbeat: $e');
     }
   }
 
-  static Future<int> _getBatteryLevel() async {
-    // In production, use battery_plus package
-    // For now, return a mock value
-    return 85;
-  }
-
-  static void _listenForCommands(SupabaseClient supabase, ServiceInstance service) {
-    // Poll for pending commands
-    Timer.periodic(const Duration(seconds: 5), (timer) async {
-      if (_deviceId == null) return;
-
-      try {
-        final commands = await supabase
-            .from('commands')
-            .select()
-            .eq('device_id', _deviceId!)
-            .eq('status', 'pending')
-            .order('created_at')
-            .limit(1);
-
-        if (commands.isNotEmpty) {
-          final command = commands[0];
-          await _executeCommand(supabase, command);
-        }
-      } catch (e) {
-        print('Failed to poll commands: $e');
-      }
-    });
-  }
-
-  static Future<void> _executeCommand(
-    SupabaseClient supabase,
-    Map<String, dynamic> command,
-  ) async {
-    final commandId = command['id'] as String;
-    final commandType = command['command_type'] as String;
-
-    try {
-      // Mark as executing
-      await supabase
-          .from('commands')
-          .update({'status': 'executing'})
-          .eq('id', commandId);
-
-      String? resultUrl;
-
-      switch (commandType) {
-        case 'location':
-          // Location is handled via heartbeat, just mark complete
-          break;
-
-        case 'screenshot':
-          // Screenshot requires MediaProjection API - complex native implementation
-          // For demo purposes, we'll simulate success
-          resultUrl = 'https://via.placeholder.com/1080x1920?text=Screenshot';
-          break;
-
-        case 'audio':
-          // Audio recording - requires native implementation
-          resultUrl = 'https://www.soundjay.com/button/beep-07.wav';
-          break;
-
-        case 'screen_record':
-          // Screen recording - requires native implementation
-          resultUrl = 'https://www.w3schools.com/html/mov_bbb.mp4';
-          break;
-      }
-
-      // Mark as completed
-      await supabase.from('commands').update({
-        'status': 'completed',
-        'result_url': resultUrl,
-        'completed_at': DateTime.now().toIso8601String(),
-      }).eq('id', commandId);
-    } catch (e) {
-      print('Failed to execute command: $e');
-      
-      // Mark as failed
-      await supabase
-          .from('commands')
-          .update({'status': 'failed'})
-          .eq('id', commandId);
-    }
-  }
+  /// Get current device ID
+  static String? get deviceId => _deviceId;
 }
