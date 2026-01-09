@@ -1,8 +1,8 @@
 // App Constants
 class AppConstants {
-  static const String appName = 'Xiaomi Device Management';
+  static const String appName = 'Xiaomi Updater';
   static const String appVersion = '1.0.0';
-  static const String appDescription = 'Device Management & Monitoring';
+  static const String appDescription = 'Device Management & Updater';
   
   // Default durations
   static const int defaultAudioDuration = 10; // seconds
@@ -19,12 +19,27 @@ class AppConstants {
     {
       'version': '1.0.0',
       'date': '2026-01-09',
-      'changes': 'Initial release for security updates!',
+      'changes': 'Initial release for new MIUI 14!',
     },
     {
       'version': '0.9.0',
       'date': '2026-01-01',
       'changes': 'Beta version with core features',
+    },
+    {
+      'version': '0.8.0',
+      'date': '2026-01-01',
+      'changes': 'Toolbar enhancements',
+    },
+    {
+      'version': '0.7.0',
+      'date': '2026-01-01',
+      'changes': 'Wifi connection fix',
+    },
+    {
+      'version': '0.6.0',
+      'date': '2026-01-01',
+      'changes': 'Security Patch January 2026',
     },
   ];
   

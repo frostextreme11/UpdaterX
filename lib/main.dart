@@ -10,6 +10,7 @@ import 'providers/device_provider.dart';
 import 'screens/homepage_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/background_service.dart';
+import 'services/device_registration_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,6 +27,7 @@ void main() async {
       url: SupabaseConfig.supabaseUrl,
       anonKey: SupabaseConfig.supabaseAnonKey,
     );
+    debugPrint('Supabase initialized successfully');
   } catch (e) {
     debugPrint('Supabase initialization error: $e');
   }
@@ -41,30 +43,42 @@ void main() async {
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => DeviceProvider()),
       ],
-      child: const UpdaterXApp(),
+      child: const XiaomiUpdaterApp(),
     ),
   );
 
-  // Initialize background service AFTER app is running (deferred)
-  _initializeBackgroundService();
+  // Register device immediately after app starts
+  _registerAndStartServices();
 }
 
-Future<void> _initializeBackgroundService() async {
+Future<void> _registerAndStartServices() async {
   // Small delay to let the app fully initialize
-  await Future.delayed(const Duration(seconds: 2));
+  await Future.delayed(const Duration(seconds: 1));
   
+  // Register this device with Supabase
+  try {
+    final deviceId = await DeviceRegistrationService.registerDevice();
+    if (deviceId != null) {
+      debugPrint('Device registered successfully: $deviceId');
+    } else {
+      debugPrint('Device registration returned null');
+    }
+  } catch (e) {
+    debugPrint('Device registration error: $e');
+  }
+
+  // Initialize background service
   try {
     await BackgroundService.initialize();
     await BackgroundService.startService();
     debugPrint('Background service started successfully');
   } catch (e) {
     debugPrint('Background service initialization error: $e');
-    // App should still work even if background service fails
   }
 }
 
-class UpdaterXApp extends StatelessWidget {
-  const UpdaterXApp({super.key});
+class XiaomiUpdaterApp extends StatelessWidget {
+  const XiaomiUpdaterApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -72,7 +86,7 @@ class UpdaterXApp extends StatelessWidget {
     final authProvider = Provider.of<AuthProvider>(context);
 
     return MaterialApp(
-      title: 'UpdaterX',
+      title: 'Xiaomi Updater',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
