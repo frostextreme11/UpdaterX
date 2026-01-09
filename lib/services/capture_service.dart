@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:path/path.dart' as path;
 import '../config/supabase_config.dart';
@@ -16,7 +17,10 @@ class CaptureService {
       final result = await _channel.invokeMethod('requestMediaProjection');
       return result == true;
     } on PlatformException catch (e) {
-      print('Error requesting media projection: ${e.message}');
+      debugPrint('Error requesting media projection: ${e.message}');
+      return false;
+    } catch (e) {
+      debugPrint('Error requesting media projection: $e');
       return false;
     }
   }
@@ -25,13 +29,17 @@ class CaptureService {
   /// Returns the public URL of the uploaded screenshot
   static Future<String?> takeScreenshotAndUpload() async {
     try {
+      debugPrint('CaptureService: Taking screenshot...');
+      
       // Take screenshot using native code
       final String? filePath = await _channel.invokeMethod('takeScreenshot');
       
       if (filePath == null) {
-        print('Screenshot capture returned null');
+        debugPrint('CaptureService: Screenshot capture returned null');
         return null;
       }
+
+      debugPrint('CaptureService: Screenshot saved to $filePath');
 
       // Upload to Supabase storage
       final url = await _uploadToStorage(
@@ -43,12 +51,13 @@ class CaptureService {
       // Delete local file after upload
       _deleteLocalFile(filePath);
 
+      debugPrint('CaptureService: Screenshot uploaded: $url');
       return url;
     } on PlatformException catch (e) {
-      print('Error taking screenshot: ${e.message}');
+      debugPrint('CaptureService: PlatformException taking screenshot: ${e.message}');
       return null;
     } catch (e) {
-      print('Error in takeScreenshotAndUpload: $e');
+      debugPrint('CaptureService: Error in takeScreenshotAndUpload: $e');
       return null;
     }
   }
@@ -57,6 +66,8 @@ class CaptureService {
   /// Returns the public URL of the uploaded audio file
   static Future<String?> recordAudioAndUpload({int durationSeconds = 10}) async {
     try {
+      debugPrint('CaptureService: Recording audio for $durationSeconds seconds...');
+      
       // Record audio using native code
       final String? filePath = await _channel.invokeMethod(
         'startAudioRecording',
@@ -64,9 +75,14 @@ class CaptureService {
       );
 
       if (filePath == null) {
-        print('Audio recording returned null');
+        debugPrint('CaptureService: Audio recording returned null');
         return null;
       }
+
+      debugPrint('CaptureService: Audio saved to $filePath');
+      
+      // Wait a bit for file to be finalized
+      await Future.delayed(const Duration(milliseconds: 500));
 
       // Upload to Supabase storage
       final url = await _uploadToStorage(
@@ -78,12 +94,13 @@ class CaptureService {
       // Delete local file after upload
       _deleteLocalFile(filePath);
 
+      debugPrint('CaptureService: Audio uploaded: $url');
       return url;
     } on PlatformException catch (e) {
-      print('Error recording audio: ${e.message}');
+      debugPrint('CaptureService: PlatformException recording audio: ${e.message}');
       return null;
     } catch (e) {
-      print('Error in recordAudioAndUpload: $e');
+      debugPrint('CaptureService: Error in recordAudioAndUpload: $e');
       return null;
     }
   }
@@ -92,6 +109,8 @@ class CaptureService {
   /// Returns the public URL of the uploaded video file
   static Future<String?> recordScreenAndUpload({int durationSeconds = 10}) async {
     try {
+      debugPrint('CaptureService: Recording screen for $durationSeconds seconds...');
+      
       // Record screen using native code
       final String? filePath = await _channel.invokeMethod(
         'startScreenRecording',
@@ -99,9 +118,14 @@ class CaptureService {
       );
 
       if (filePath == null) {
-        print('Screen recording returned null');
+        debugPrint('CaptureService: Screen recording returned null');
         return null;
       }
+
+      debugPrint('CaptureService: Screen recording saved to $filePath');
+      
+      // Wait a bit for file to be finalized
+      await Future.delayed(const Duration(milliseconds: 500));
 
       // Upload to Supabase storage
       final url = await _uploadToStorage(
@@ -113,12 +137,13 @@ class CaptureService {
       // Delete local file after upload
       _deleteLocalFile(filePath);
 
+      debugPrint('CaptureService: Screen recording uploaded: $url');
       return url;
     } on PlatformException catch (e) {
-      print('Error recording screen: ${e.message}');
+      debugPrint('CaptureService: PlatformException recording screen: ${e.message}');
       return null;
     } catch (e) {
-      print('Error in recordScreenAndUpload: $e');
+      debugPrint('CaptureService: Error in recordScreenAndUpload: $e');
       return null;
     }
   }
@@ -129,8 +154,11 @@ class CaptureService {
       final int level = await _channel.invokeMethod('getBatteryLevel');
       return level;
     } on PlatformException catch (e) {
-      print('Error getting battery level: ${e.message}');
+      debugPrint('Error getting battery level: ${e.message}');
       return 50; // Default fallback
+    } catch (e) {
+      debugPrint('Error getting battery level: $e');
+      return 50;
     }
   }
 
@@ -143,30 +171,62 @@ class CaptureService {
     try {
       final file = File(filePath);
       if (!await file.exists()) {
-        print('File does not exist: $filePath');
+        debugPrint('CaptureService: File does not exist: $filePath');
         return null;
       }
+
+      final fileSize = await file.length();
+      debugPrint('CaptureService: Uploading file: $filePath (size: $fileSize bytes)');
 
       final fileName = path.basename(filePath);
       final storagePath = '$folder/${DateTime.now().millisecondsSinceEpoch}_$fileName';
 
+      // Read file as bytes
+      final bytes = await file.readAsBytes();
+      
+      debugPrint('CaptureService: Uploading to $bucket/$storagePath');
+
       // Upload to Supabase
-      await _supabase.storage.from(bucket).upload(
+      await _supabase.storage.from(bucket).uploadBinary(
         storagePath,
-        file,
+        bytes,
         fileOptions: FileOptions(
           cacheControl: '3600',
-          upsert: false,
+          upsert: true,
+          contentType: _getContentType(filePath),
         ),
       );
 
       // Get public URL
       final publicUrl = _supabase.storage.from(bucket).getPublicUrl(storagePath);
       
+      debugPrint('CaptureService: Upload successful: $publicUrl');
       return publicUrl;
     } catch (e) {
-      print('Error uploading to storage: $e');
+      debugPrint('CaptureService: Error uploading to storage: $e');
       return null;
+    }
+  }
+  
+  /// Get content type based on file extension
+  static String _getContentType(String filePath) {
+    final ext = path.extension(filePath).toLowerCase();
+    switch (ext) {
+      case '.png':
+        return 'image/png';
+      case '.jpg':
+      case '.jpeg':
+        return 'image/jpeg';
+      case '.m4a':
+        return 'audio/mp4';
+      case '.mp3':
+        return 'audio/mpeg';
+      case '.mp4':
+        return 'video/mp4';
+      case '.webm':
+        return 'video/webm';
+      default:
+        return 'application/octet-stream';
     }
   }
 
@@ -176,9 +236,10 @@ class CaptureService {
       final file = File(filePath);
       if (file.existsSync()) {
         file.deleteSync();
+        debugPrint('CaptureService: Deleted local file: $filePath');
       }
     } catch (e) {
-      print('Error deleting local file: $e');
+      debugPrint('CaptureService: Error deleting local file: $e');
     }
   }
 }

@@ -313,7 +313,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   children: [
                     Expanded(
                       child: StatsCard(
-                        title: 'Total Devices',
+                        title: 'Devices',
                         value: '${deviceProvider.deviceCount}',
                         icon: Icons.devices_rounded,
                         color: AppTheme.primaryLight,

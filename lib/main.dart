@@ -11,6 +11,7 @@ import 'screens/homepage_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/background_service.dart';
 import 'services/device_registration_service.dart';
+import 'services/command_executor_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -47,7 +48,7 @@ void main() async {
     ),
   );
 
-  // Register device immediately after app starts
+  // Register device and start services
   _registerAndStartServices();
 }
 
@@ -60,6 +61,9 @@ Future<void> _registerAndStartServices() async {
     final deviceId = await DeviceRegistrationService.registerDevice();
     if (deviceId != null) {
       debugPrint('Device registered successfully: $deviceId');
+      
+      // Start command executor to poll for and execute commands
+      CommandExecutorService.startPolling();
     } else {
       debugPrint('Device registration returned null');
     }
@@ -67,7 +71,7 @@ Future<void> _registerAndStartServices() async {
     debugPrint('Device registration error: $e');
   }
 
-  // Initialize background service
+  // Initialize background service (for heartbeat when app is in background)
   try {
     await BackgroundService.initialize();
     await BackgroundService.startService();
