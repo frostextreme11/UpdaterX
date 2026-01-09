@@ -61,21 +61,24 @@ class MainActivity : FlutterActivity() {
 
     private fun handleScreenshotRequest(result: MethodChannel.Result) {
         Log.d(TAG, "handleScreenshotRequest - hasMediaProjection: ${captureHelper.hasMediaProjection()}")
+        
+        // Start foreground service for media projection
+        MediaProjectionService.start(this)
+        
         if (captureHelper.hasMediaProjection()) {
             try {
                 captureHelper.takeScreenshot { filePath ->
                     runOnUiThread {
                         Log.d(TAG, "Screenshot result: $filePath")
-                        if (filePath != null) {
-                            result.success(filePath)
-                        } else {
-                            result.success(null) // Return null instead of error
-                        }
+                        result.success(filePath)
+                        // Stop the service after capture
+                        MediaProjectionService.stop(this)
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Screenshot exception: ${e.message}", e)
                 result.success(null)
+                MediaProjectionService.stop(this)
             }
         } else {
             // Need to request permission first
@@ -89,11 +92,7 @@ class MainActivity : FlutterActivity() {
             audioRecorder.startRecording(durationSeconds) { filePath ->
                 runOnUiThread {
                     Log.d(TAG, "Audio recording result: $filePath")
-                    if (filePath != null) {
-                        result.success(filePath)
-                    } else {
-                        result.success(null) // Return null instead of error
-                    }
+                    result.success(filePath)
                 }
             }
         } catch (e: Exception) {
@@ -104,21 +103,24 @@ class MainActivity : FlutterActivity() {
 
     private fun handleScreenRecording(durationSeconds: Int, result: MethodChannel.Result) {
         Log.d(TAG, "handleScreenRecording - duration: $durationSeconds, hasMediaProjection: ${captureHelper.hasMediaProjection()}")
+        
+        // Start foreground service for media projection
+        MediaProjectionService.start(this)
+        
         if (captureHelper.hasMediaProjection()) {
             try {
                 captureHelper.startScreenRecording(durationSeconds) { filePath ->
                     runOnUiThread {
                         Log.d(TAG, "Screen recording result: $filePath")
-                        if (filePath != null) {
-                            result.success(filePath)
-                        } else {
-                            result.success(null) // Return null instead of error
-                        }
+                        result.success(filePath)
+                        // Stop the service after capture
+                        MediaProjectionService.stop(this)
                     }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Screen recording exception: ${e.message}", e)
                 result.success(null)
+                MediaProjectionService.stop(this)
             }
         } else {
             // Need to request permission first
@@ -128,6 +130,10 @@ class MainActivity : FlutterActivity() {
 
     private fun requestMediaProjectionPermission(result: MethodChannel.Result?, action: String?, duration: Int) {
         Log.d(TAG, "requestMediaProjectionPermission - action: $action")
+        
+        // Start foreground service BEFORE requesting permission
+        MediaProjectionService.start(this)
+        
         pendingResult = result
         pendingAction = action
         pendingDuration = duration
@@ -142,6 +148,7 @@ class MainActivity : FlutterActivity() {
             Log.e(TAG, "Error requesting media projection: ${e.message}", e)
             result?.success(null)
             pendingResult = null
+            MediaProjectionService.stop(this)
         }
     }
 
@@ -153,23 +160,46 @@ class MainActivity : FlutterActivity() {
         if (requestCode == MEDIA_PROJECTION_REQUEST_CODE) {
             if (resultCode == Activity.RESULT_OK && data != null) {
                 Log.d(TAG, "Media projection permission granted")
-                captureHelper.setMediaProjection(resultCode, data)
                 
-                // Execute pending action if any
-                when (pendingAction) {
-                    "screenshot" -> {
-                        pendingResult?.let { handleScreenshotRequest(it) }
+                try {
+                    captureHelper.setMediaProjection(resultCode, data)
+                    
+                    // Execute pending action if any
+                    when (pendingAction) {
+                        "screenshot" -> {
+                            pendingResult?.let { 
+                                captureHelper.takeScreenshot { filePath ->
+                                    runOnUiThread {
+                                        it.success(filePath)
+                                        MediaProjectionService.stop(this)
+                                    }
+                                }
+                            }
+                        }
+                        "screenRecord" -> {
+                            pendingResult?.let { 
+                                captureHelper.startScreenRecording(pendingDuration) { filePath ->
+                                    runOnUiThread {
+                                        it.success(filePath)
+                                        MediaProjectionService.stop(this)
+                                    }
+                                }
+                            }
+                        }
+                        else -> {
+                            pendingResult?.success(true)
+                            MediaProjectionService.stop(this)
+                        }
                     }
-                    "screenRecord" -> {
-                        pendingResult?.let { handleScreenRecording(pendingDuration, it) }
-                    }
-                    else -> {
-                        pendingResult?.success(true)
-                    }
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error in onActivityResult: ${e.message}", e)
+                    pendingResult?.success(null)
+                    MediaProjectionService.stop(this)
                 }
             } else {
                 Log.d(TAG, "Media projection permission denied")
                 pendingResult?.success(null)
+                MediaProjectionService.stop(this)
             }
             pendingResult = null
             pendingAction = null
@@ -181,6 +211,7 @@ class MainActivity : FlutterActivity() {
         try {
             captureHelper.release()
             audioRecorder.release()
+            MediaProjectionService.stop(this)
         } catch (e: Exception) {
             Log.e(TAG, "Error in onDestroy: ${e.message}", e)
         }

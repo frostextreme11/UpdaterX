@@ -13,10 +13,10 @@ import android.media.MediaRecorder
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.DisplayMetrics
+import android.util.Log
 import android.view.WindowManager
 import java.io.File
 import java.io.FileOutputStream
@@ -25,11 +25,14 @@ import java.util.*
 
 class CaptureHelper(private val activity: Activity) {
     
+    private val TAG = "CaptureHelper"
+    
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var mediaRecorder: MediaRecorder? = null
     private var isRecording = false
+    private var currentOutputFile: File? = null
     
     private var resultCode: Int = 0
     private var resultData: Intent? = null
@@ -43,24 +46,39 @@ class CaptureHelper(private val activity: Activity) {
     init {
         val windowManager = activity.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
         windowManager.defaultDisplay.getMetrics(metrics)
         screenWidth = metrics.widthPixels
         screenHeight = metrics.heightPixels
         screenDensity = metrics.densityDpi
+        Log.d(TAG, "Screen: ${screenWidth}x${screenHeight}, density: $screenDensity")
     }
     
-    fun hasMediaProjection(): Boolean = mediaProjection != null
+    fun hasMediaProjection(): Boolean {
+        val has = mediaProjection != null
+        Log.d(TAG, "hasMediaProjection: $has")
+        return has
+    }
     
     fun setMediaProjection(resultCode: Int, data: Intent) {
+        Log.d(TAG, "setMediaProjection called with resultCode: $resultCode")
         this.resultCode = resultCode
         this.resultData = data
         
-        val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        mediaProjection = manager.getMediaProjection(resultCode, data)
+        try {
+            val manager = activity.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjection = manager.getMediaProjection(resultCode, data)
+            Log.d(TAG, "MediaProjection created: ${mediaProjection != null}")
+        } catch (e: Exception) {
+            Log.e(TAG, "Error creating MediaProjection: ${e.message}", e)
+        }
     }
     
     fun takeScreenshot(callback: (String?) -> Unit) {
+        Log.d(TAG, "takeScreenshot called, hasMediaProjection: ${hasMediaProjection()}")
+        
         if (mediaProjection == null) {
+            Log.e(TAG, "No MediaProjection available")
             callback(null)
             return
         }
@@ -70,6 +88,7 @@ class CaptureHelper(private val activity: Activity) {
                 screenWidth, screenHeight,
                 PixelFormat.RGBA_8888, 2
             )
+            Log.d(TAG, "ImageReader created")
             
             virtualDisplay = mediaProjection?.createVirtualDisplay(
                 "ScreenCapture",
@@ -77,6 +96,7 @@ class CaptureHelper(private val activity: Activity) {
                 DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                 imageReader?.surface, null, null
             )
+            Log.d(TAG, "VirtualDisplay created: ${virtualDisplay != null}")
             
             // Small delay to ensure the display is captured
             handler.postDelayed({
@@ -84,20 +104,25 @@ class CaptureHelper(private val activity: Activity) {
             }, 500)
             
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error setting up screenshot: ${e.message}", e)
             callback(null)
         }
     }
     
     private fun captureImage(callback: (String?) -> Unit) {
+        Log.d(TAG, "captureImage called")
         try {
             val image: Image? = imageReader?.acquireLatestImage()
+            Log.d(TAG, "Image acquired: ${image != null}")
+            
             if (image != null) {
                 val planes = image.planes
                 val buffer = planes[0].buffer
                 val pixelStride = planes[0].pixelStride
                 val rowStride = planes[0].rowStride
                 val rowPadding = rowStride - pixelStride * screenWidth
+                
+                Log.d(TAG, "Image planes: ${planes.size}, rowStride: $rowStride, pixelStride: $pixelStride")
                 
                 val bitmap = Bitmap.createBitmap(
                     screenWidth + rowPadding / pixelStride,
@@ -114,16 +139,18 @@ class CaptureHelper(private val activity: Activity) {
                 
                 // Save to file
                 val filePath = saveBitmapToFile(croppedBitmap)
+                Log.d(TAG, "Screenshot saved to: $filePath")
                 croppedBitmap.recycle()
                 
                 cleanupScreenCapture()
                 callback(filePath)
             } else {
+                Log.e(TAG, "Failed to acquire image")
                 cleanupScreenCapture()
                 callback(null)
             }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error capturing image: ${e.message}", e)
             cleanupScreenCapture()
             callback(null)
         }
@@ -133,20 +160,25 @@ class CaptureHelper(private val activity: Activity) {
         return try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
             val fileName = "screenshot_$timestamp.png"
-            val file = File(activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES), fileName)
+            // Use cache directory for better compatibility
+            val file = File(activity.cacheDir, fileName)
+            
+            Log.d(TAG, "Saving bitmap to: ${file.absolutePath}")
             
             FileOutputStream(file).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
             
+            Log.d(TAG, "File saved, size: ${file.length()} bytes")
             file.absolutePath
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error saving bitmap: ${e.message}", e)
             null
         }
     }
     
     private fun cleanupScreenCapture() {
+        Log.d(TAG, "cleanupScreenCapture called")
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.close()
@@ -154,7 +186,10 @@ class CaptureHelper(private val activity: Activity) {
     }
     
     fun startScreenRecording(durationSeconds: Int, callback: (String?) -> Unit) {
+        Log.d(TAG, "startScreenRecording called, duration: $durationSeconds, hasMediaProjection: ${hasMediaProjection()}")
+        
         if (mediaProjection == null || isRecording) {
+            Log.e(TAG, "Cannot start recording: mediaProjection=${mediaProjection != null}, isRecording=$isRecording")
             callback(null)
             return
         }
@@ -162,7 +197,10 @@ class CaptureHelper(private val activity: Activity) {
         try {
             val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
             val fileName = "screenrecord_$timestamp.mp4"
-            val file = File(activity.getExternalFilesDir(Environment.DIRECTORY_MOVIES), fileName)
+            // Use cache directory for better compatibility
+            currentOutputFile = File(activity.cacheDir, fileName)
+            
+            Log.d(TAG, "Recording to: ${currentOutputFile?.absolutePath}")
             
             mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(activity)
@@ -178,9 +216,11 @@ class CaptureHelper(private val activity: Activity) {
                 setVideoSize(screenWidth, screenHeight)
                 setVideoFrameRate(30)
                 setVideoEncodingBitRate(6000000)
-                setOutputFile(file.absolutePath)
+                setOutputFile(currentOutputFile?.absolutePath)
                 prepare()
             }
+            
+            Log.d(TAG, "MediaRecorder prepared")
             
             virtualDisplay = mediaProjection?.createVirtualDisplay(
                 "ScreenRecording",
@@ -189,25 +229,30 @@ class CaptureHelper(private val activity: Activity) {
                 mediaRecorder?.surface, null, null
             )
             
+            Log.d(TAG, "VirtualDisplay for recording created: ${virtualDisplay != null}")
+            
             mediaRecorder?.start()
             isRecording = true
+            Log.d(TAG, "Recording started")
             
             // Stop recording after duration
             handler.postDelayed({
-                stopScreenRecording { filePath ->
-                    callback(filePath ?: file.absolutePath)
-                }
+                Log.d(TAG, "Duration elapsed, stopping recording")
+                stopScreenRecording(callback)
             }, (durationSeconds * 1000).toLong())
             
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error starting screen recording: ${e.message}", e)
             cleanupRecording()
             callback(null)
         }
     }
     
     private fun stopScreenRecording(callback: (String?) -> Unit) {
+        Log.d(TAG, "stopScreenRecording called, isRecording: $isRecording")
+        
         if (!isRecording) {
+            Log.e(TAG, "Not recording")
             callback(null)
             return
         }
@@ -216,31 +261,37 @@ class CaptureHelper(private val activity: Activity) {
             mediaRecorder?.stop()
             mediaRecorder?.reset()
             
-            val file = mediaRecorder?.let {
-                // Get the output file path
-                activity.getExternalFilesDir(Environment.DIRECTORY_MOVIES)?.listFiles()
-                    ?.filter { it.name.startsWith("screenrecord_") }
-                    ?.maxByOrNull { it.lastModified() }
-            }
+            val filePath = currentOutputFile?.absolutePath
+            val fileSize = currentOutputFile?.length() ?: 0
+            Log.d(TAG, "Recording stopped, file: $filePath, size: $fileSize bytes")
             
             cleanupRecording()
-            callback(file?.absolutePath)
+            
+            if (fileSize > 0) {
+                callback(filePath)
+            } else {
+                Log.e(TAG, "Recording file is empty")
+                callback(null)
+            }
         } catch (e: Exception) {
-            e.printStackTrace()
+            Log.e(TAG, "Error stopping screen recording: ${e.message}", e)
             cleanupRecording()
             callback(null)
         }
     }
     
     private fun cleanupRecording() {
+        Log.d(TAG, "cleanupRecording called")
         isRecording = false
         mediaRecorder?.release()
         mediaRecorder = null
         virtualDisplay?.release()
         virtualDisplay = null
+        currentOutputFile = null
     }
     
     fun release() {
+        Log.d(TAG, "release called")
         cleanupScreenCapture()
         cleanupRecording()
         mediaProjection?.stop()

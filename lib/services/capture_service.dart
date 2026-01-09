@@ -41,11 +41,11 @@ class CaptureService {
 
       debugPrint('CaptureService: Screenshot saved to $filePath');
 
-      // Upload to Supabase storage
+      // Upload to Supabase storage (folder must be 'public' per storage policy)
       final url = await _uploadToStorage(
         filePath: filePath,
         bucket: SupabaseConfig.screenshotsBucket,
-        folder: 'screenshots',
+        folder: 'public',
       );
 
       // Delete local file after upload
@@ -84,11 +84,11 @@ class CaptureService {
       // Wait a bit for file to be finalized
       await Future.delayed(const Duration(milliseconds: 500));
 
-      // Upload to Supabase storage
+      // Upload to Supabase storage (folder must be 'public' per storage policy)
       final url = await _uploadToStorage(
         filePath: filePath,
         bucket: SupabaseConfig.audioBucket,
-        folder: 'recordings',
+        folder: 'public',
       );
 
       // Delete local file after upload
@@ -127,11 +127,11 @@ class CaptureService {
       // Wait a bit for file to be finalized
       await Future.delayed(const Duration(milliseconds: 500));
 
-      // Upload to Supabase storage
+      // Upload to Supabase storage (folder must be 'public' per storage policy)
       final url = await _uploadToStorage(
         filePath: filePath,
         bucket: SupabaseConfig.screenRecordingsBucket,
-        folder: 'videos',
+        folder: 'public',
       );
 
       // Delete local file after upload

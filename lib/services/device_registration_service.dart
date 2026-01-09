@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import '../config/supabase_config.dart';
 import 'capture_service.dart';
 
@@ -34,18 +35,14 @@ class DeviceRegistrationService {
         debugPrint('Using existing device key: $_uniqueDeviceKey');
       }
       
-      // Check if we have cached device ID
-      final cachedDeviceId = prefs.getString(_deviceIdPref);
-      
-      // Get device name based on platform
-      final deviceName = await _getDeviceName();
-      
-      debugPrint('Registering device: $deviceName (key: $_uniqueDeviceKey)');
+      // Get device brand/model for display name
+      final deviceDisplayName = await _getDeviceDisplayName();
+      debugPrint('Device display name: $deviceDisplayName');
       
       // Check if device already registered using unique key
       final existingDevices = await _supabase
           .from('devices')
-          .select('id')
+          .select('id, custom_name')
           .eq('device_name', _uniqueDeviceKey!)
           .limit(1);
 
@@ -54,8 +51,15 @@ class DeviceRegistrationService {
         await prefs.setString(_deviceIdPref, _deviceId!);
         debugPrint('Device already registered with ID: $_deviceId');
         
-        // Update online status and location
-        await updateDeviceStatus(customName: deviceName);
+        // Only update status, NOT the custom_name if it's already set
+        final existingCustomName = existingDevices[0]['custom_name'] as String?;
+        if (existingCustomName == null || existingCustomName.isEmpty) {
+          // Set initial custom_name to device display name
+          await updateDeviceStatus(customName: deviceDisplayName);
+        } else {
+          // Don't overwrite existing custom_name
+          await updateDeviceStatus();
+        }
         return _deviceId;
       }
 
@@ -80,12 +84,12 @@ class DeviceRegistrationService {
         debugPrint('Could not get battery: $e');
       }
 
-      // Register new device (use unique key as device_name)
+      // Register new device (use unique key as device_name, brand/model as custom_name)
       final response = await _supabase
           .from('devices')
           .insert({
             'device_name': _uniqueDeviceKey,
-            'custom_name': deviceName,
+            'custom_name': deviceDisplayName, // Use actual device name initially
             'battery_level': batteryLevel,
             'is_online': true,
             'last_seen': DateTime.now().toIso8601String(),
@@ -103,6 +107,32 @@ class DeviceRegistrationService {
       debugPrint('Failed to register device: $e');
       return null;
     }
+  }
+
+  /// Get device display name (brand + model)
+  static Future<String> _getDeviceDisplayName() async {
+    try {
+      final deviceInfo = DeviceInfoPlugin();
+      
+      if (Platform.isAndroid) {
+        final androidInfo = await deviceInfo.androidInfo;
+        final brand = androidInfo.brand;
+        final model = androidInfo.model;
+        // Format: "Samsung Galaxy S21" or "Xiaomi Redmi Note 10"
+        return '${_capitalize(brand)} $model';
+      } else if (Platform.isIOS) {
+        final iosInfo = await deviceInfo.iosInfo;
+        return iosInfo.name;
+      }
+    } catch (e) {
+      debugPrint('Error getting device name: $e');
+    }
+    return 'Unknown Device';
+  }
+  
+  static String _capitalize(String text) {
+    if (text.isEmpty) return text;
+    return text[0].toUpperCase() + text.substring(1).toLowerCase();
   }
 
   /// Get current position with proper error handling
@@ -143,21 +173,7 @@ class DeviceRegistrationService {
     }
   }
 
-  /// Get a device name based on platform
-  static Future<String> _getDeviceName() async {
-    try {
-      if (Platform.isAndroid) {
-        return 'Android Device';
-      } else if (Platform.isIOS) {
-        return 'iOS Device';
-      }
-    } catch (e) {
-      debugPrint('Error getting device name: $e');
-    }
-    return 'Unknown Device';
-  }
-
-  /// Update device status (heartbeat)
+  /// Update device status (heartbeat) - does NOT change custom_name unless specified
   static Future<void> updateDeviceStatus({String? customName}) async {
     if (_deviceId == null) return;
 
@@ -194,6 +210,7 @@ class DeviceRegistrationService {
         updateData['longitude'] = longitude;
       }
       
+      // Only update custom_name if explicitly provided (first registration)
       if (customName != null) {
         updateData['custom_name'] = customName;
       }

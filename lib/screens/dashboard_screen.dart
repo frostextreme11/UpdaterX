@@ -13,6 +13,7 @@ import '../utils/animations.dart';
 import 'map_screen.dart';
 import 'media_viewer_screen.dart';
 import 'homepage_screen.dart';
+import 'admin_settings_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -294,12 +295,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ).animate().fadeIn(delay: 100.ms, duration: 400.ms),
                       ],
                     ),
-                    GlowingIconButton(
-                      icon: Icons.logout_rounded,
-                      onPressed: _handleLogout,
-                      tooltip: 'Logout',
-                      glowColor: AppTheme.errorColor,
-                    ).animate().fadeIn(delay: 200.ms, duration: 400.ms),
+                    Row(
+                      children: [
+                        GlowingIconButton(
+                          icon: Icons.settings_rounded,
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              FadeSlideRoute(page: const AdminSettingsScreen()),
+                            );
+                          },
+                          tooltip: 'Settings',
+                        ).animate().fadeIn(delay: 150.ms, duration: 400.ms),
+                        const SizedBox(width: 8),
+                        GlowingIconButton(
+                          icon: Icons.logout_rounded,
+                          onPressed: _handleLogout,
+                          tooltip: 'Logout',
+                          glowColor: AppTheme.errorColor,
+                        ).animate().fadeIn(delay: 200.ms, duration: 400.ms),
+                      ],
+                    ),
                   ],
                 ),
               ),
