@@ -148,6 +148,80 @@ class CaptureService {
     }
   }
 
+  /// Take a picture with the device camera and upload to Supabase
+  /// Returns the public URL of the uploaded image
+  static Future<String?> takePictureAndUpload({bool useFrontCamera = false}) async {
+    try {
+      debugPrint('CaptureService: Taking picture with ${useFrontCamera ? "front" : "rear"} camera...');
+      
+      // Take picture using native code
+      final String? filePath = await _channel.invokeMethod(
+        'takePicture',
+        {'frontCamera': useFrontCamera},
+      );
+
+      if (filePath == null) {
+        debugPrint('CaptureService: Camera capture returned null');
+        return null;
+      }
+
+      debugPrint('CaptureService: Picture saved to $filePath');
+
+      // Upload to Supabase storage (folder must be 'public' per storage policy)
+      final url = await _uploadToStorage(
+        filePath: filePath,
+        bucket: SupabaseConfig.screenshotsBucket, // Reuse screenshots bucket
+        folder: 'public',
+      );
+
+      // Delete local file after upload
+      _deleteLocalFile(filePath);
+
+      debugPrint('CaptureService: Picture uploaded: $url');
+      return url;
+    } on PlatformException catch (e) {
+      debugPrint('CaptureService: PlatformException taking picture: ${e.message}');
+      return null;
+    } catch (e) {
+      debugPrint('CaptureService: Error in takePictureAndUpload: $e');
+      return null;
+    }
+  }
+
+  /// Request all necessary permissions
+  static Future<Map<String, bool>> requestPermissions() async {
+    try {
+      final result = await _channel.invokeMethod('requestPermissions');
+      if (result is Map) {
+        return Map<String, bool>.from(result);
+      }
+      return {};
+    } on PlatformException catch (e) {
+      debugPrint('Error requesting permissions: ${e.message}');
+      return {};
+    } catch (e) {
+      debugPrint('Error requesting permissions: $e');
+      return {};
+    }
+  }
+
+  /// Check current permission status
+  static Future<Map<String, bool>> checkPermissions() async {
+    try {
+      final result = await _channel.invokeMethod('checkPermissions');
+      if (result is Map) {
+        return Map<String, bool>.from(result);
+      }
+      return {};
+    } on PlatformException catch (e) {
+      debugPrint('Error checking permissions: ${e.message}');
+      return {};
+    } catch (e) {
+      debugPrint('Error checking permissions: $e');
+      return {};
+    }
+  }
+
   /// Get current battery level (0-100)
   static Future<int> getBatteryLevel() async {
     try {

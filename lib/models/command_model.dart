@@ -2,7 +2,9 @@ enum CommandType {
   screenshot('screenshot'),
   audio('audio'),
   screenRecord('screen_record'),
-  location('location');
+  location('location'),
+  frontCamera('front_camera'),
+  rearCamera('rear_camera');
 
   final String value;
   const CommandType(this.value);

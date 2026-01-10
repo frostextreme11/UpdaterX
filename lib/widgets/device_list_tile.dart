@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:provider/provider.dart';
 import '../config/theme_config.dart';
 import '../models/device_model.dart';
+import '../models/command_model.dart';
+import '../providers/device_provider.dart';
 import 'battery_indicator.dart';
 import 'animated_card.dart';
 
@@ -11,6 +14,8 @@ class DeviceListTile extends StatelessWidget {
   final VoidCallback onScreenshotTap;
   final VoidCallback onAudioTap;
   final VoidCallback onRecordTap;
+  final VoidCallback? onFrontCameraTap;
+  final VoidCallback? onRearCameraTap;
   final VoidCallback? onEditName;
   final int animationDelay;
 
@@ -21,6 +26,8 @@ class DeviceListTile extends StatelessWidget {
     required this.onScreenshotTap,
     required this.onAudioTap,
     required this.onRecordTap,
+    this.onFrontCameraTap,
+    this.onRearCameraTap,
     this.onEditName,
     this.animationDelay = 0,
   });
@@ -30,115 +37,207 @@ class DeviceListTile extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return AnimatedCard(
-      animationDelay: animationDelay,
-      glowColor: device.isOnline ? AppTheme.successColor : Colors.grey,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header row with device name and status
-          Row(
+    return Consumer<DeviceProvider>(
+      builder: (context, provider, child) {
+        final activeCommand = provider.getActiveCommand(device.id);
+        
+        return AnimatedCard(
+          animationDelay: animationDelay,
+          glowColor: device.isOnline ? AppTheme.successColor : Colors.grey,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Online indicator
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: device.isOnline ? AppTheme.successColor : Colors.grey,
-                  shape: BoxShape.circle,
-                  boxShadow: device.isOnline
-                      ? [
-                          BoxShadow(
-                            color: AppTheme.successColor.withValues(alpha: 0.5),
-                            blurRadius: 8,
-                            spreadRadius: 1,
+              // Header row with device name and status
+              Row(
+                children: [
+                  // Online indicator
+                  Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: device.isOnline ? AppTheme.successColor : Colors.grey,
+                      shape: BoxShape.circle,
+                      boxShadow: device.isOnline
+                          ? [
+                              BoxShadow(
+                                color: AppTheme.successColor.withValues(alpha: 0.5),
+                                blurRadius: 8,
+                                spreadRadius: 1,
+                              ),
+                            ]
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Device name
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: onEditName,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              device.displayName,
+                              style: AppTheme.headingSmall.copyWith(
+                                color: isDark
+                                    ? AppTheme.darkOnBackground
+                                    : AppTheme.lightOnBackground,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ]
-                      : null,
-                ),
-              ),
-              const SizedBox(width: 10),
-              // Device name
-              Expanded(
-                child: GestureDetector(
-                  onTap: onEditName,
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          device.displayName,
-                          style: AppTheme.headingSmall.copyWith(
-                            color: isDark
-                                ? AppTheme.darkOnBackground
-                                : AppTheme.lightOnBackground,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                          if (onEditName != null) ...[
+                            const SizedBox(width: 6),
+                            Icon(
+                              Icons.edit_rounded,
+                              size: 16,
+                              color: theme.colorScheme.primary.withValues(alpha: 0.7),
+                            ),
+                          ],
+                        ],
                       ),
-                      if (onEditName != null) ...[
-                        const SizedBox(width: 6),
-                        Icon(
-                          Icons.edit_rounded,
-                          size: 16,
-                          color: theme.colorScheme.primary.withValues(alpha: 0.7),
-                        ),
-                      ],
-                    ],
+                    ),
+                  ),
+                  // Battery indicator
+                  BatteryIndicator(level: device.batteryLevel),
+                ],
+              ),
+              const SizedBox(height: 12),
+              
+              // Active command status (inline display)
+              if (activeCommand != null)
+                _buildCommandStatus(activeCommand, isDark)
+              else
+                Text(
+                  device.isOnline
+                      ? 'Currently active'
+                      : 'Last seen: ${_formatLastSeen(device.lastSeen)}',
+                  style: AppTheme.bodySmall.copyWith(
+                    color: (isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface)
+                        .withValues(alpha: 0.7),
                   ),
                 ),
+              
+              const SizedBox(height: 16),
+              // Action buttons - Row 1
+              Row(
+                children: [
+                  _ActionButton(
+                    icon: Icons.location_on_rounded,
+                    label: 'Location',
+                    color: AppTheme.primaryLight,
+                    onTap: onLocationTap,
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    icon: Icons.screenshot_rounded,
+                    label: 'Screen',
+                    color: AppTheme.accentColor,
+                    onTap: onScreenshotTap,
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    icon: Icons.mic_rounded,
+                    label: 'Audio',
+                    color: AppTheme.warningColor,
+                    onTap: onAudioTap,
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                ],
               ),
-              // Battery indicator
-              BatteryIndicator(level: device.batteryLevel),
+              const SizedBox(height: 8),
+              // Action buttons - Row 2
+              Row(
+                children: [
+                  _ActionButton(
+                    icon: Icons.videocam_rounded,
+                    label: 'Record',
+                    color: AppTheme.errorColor,
+                    onTap: onRecordTap,
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    icon: Icons.camera_front_rounded,
+                    label: 'Front',
+                    color: Colors.teal,
+                    onTap: onFrontCameraTap ?? () {},
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                  const SizedBox(width: 8),
+                  _ActionButton(
+                    icon: Icons.camera_rear_rounded,
+                    label: 'Rear',
+                    color: Colors.indigo,
+                    onTap: onRearCameraTap ?? () {},
+                    disabled: activeCommand?.isActive ?? false,
+                  ),
+                ],
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          // Last seen info
-          Text(
-            device.isOnline
-                ? 'Currently active'
-                : 'Last seen: ${_formatLastSeen(device.lastSeen)}',
-            style: AppTheme.bodySmall.copyWith(
-              color: (isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface)
-                  .withValues(alpha: 0.7),
+        );
+      },
+    );
+  }
+
+  Widget _buildCommandStatus(ActiveCommand command, bool isDark) {
+    Color statusColor;
+    IconData statusIcon;
+    
+    if (command.isFailed) {
+      statusColor = AppTheme.errorColor;
+      statusIcon = Icons.error_outline_rounded;
+    } else if (command.isCompleted) {
+      statusColor = AppTheme.successColor;
+      statusIcon = Icons.check_circle_outline_rounded;
+    } else {
+      statusColor = AppTheme.primaryLight;
+      statusIcon = Icons.sync_rounded;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: statusColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
+        border: Border.all(
+          color: statusColor.withValues(alpha: 0.3),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (command.isActive)
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(statusColor),
+              ),
+            )
+          else
+            Icon(statusIcon, size: 16, color: statusColor),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              command.displayStatus,
+              style: AppTheme.bodySmall.copyWith(
+                color: statusColor,
+                fontWeight: FontWeight.w500,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
-          ),
-          const SizedBox(height: 16),
-          // Action buttons
-          Row(
-            children: [
-              _ActionButton(
-                icon: Icons.location_on_rounded,
-                label: 'Location',
-                color: AppTheme.primaryLight,
-                onTap: onLocationTap,
-              ),
-              const SizedBox(width: 8),
-              _ActionButton(
-                icon: Icons.screenshot_rounded,
-                label: 'Screen',
-                color: AppTheme.accentColor,
-                onTap: onScreenshotTap,
-              ),
-              const SizedBox(width: 8),
-              _ActionButton(
-                icon: Icons.mic_rounded,
-                label: 'Audio',
-                color: AppTheme.warningColor,
-                onTap: onAudioTap,
-              ),
-              const SizedBox(width: 8),
-              _ActionButton(
-                icon: Icons.videocam_rounded,
-                label: 'Record',
-                color: AppTheme.errorColor,
-                onTap: onRecordTap,
-              ),
-            ],
           ),
         ],
       ),
-    );
+    ).animate(target: command.isActive ? 1 : 0)
+      .shimmer(duration: 1500.ms, color: statusColor.withValues(alpha: 0.1));
   }
 
   String _formatLastSeen(DateTime lastSeen) {
@@ -155,12 +254,14 @@ class _ActionButton extends StatefulWidget {
   final String label;
   final Color color;
   final VoidCallback onTap;
+  final bool disabled;
 
   const _ActionButton({
     required this.icon,
     required this.label,
     required this.color,
     required this.onTap,
+    this.disabled = false,
   });
 
   @override
@@ -173,11 +274,12 @@ class _ActionButtonState extends State<_ActionButton> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final color = widget.disabled ? Colors.grey : widget.color;
 
     return Expanded(
       child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) {
+        onTapDown: widget.disabled ? null : (_) => setState(() => _isPressed = true),
+        onTapUp: widget.disabled ? null : (_) {
           setState(() => _isPressed = false);
           widget.onTap();
         },
@@ -186,16 +288,16 @@ class _ActionButtonState extends State<_ActionButton> {
           duration: AppTheme.fastAnimation,
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
           decoration: BoxDecoration(
-            color: widget.color.withValues(alpha: isDark ? 0.2 : 0.1),
+            color: color.withValues(alpha: isDark ? 0.2 : 0.1),
             borderRadius: BorderRadius.circular(AppTheme.radiusSmall),
             border: Border.all(
-              color: widget.color.withValues(alpha: _isPressed ? 0.8 : 0.3),
+              color: color.withValues(alpha: _isPressed ? 0.8 : 0.3),
               width: 1,
             ),
-            boxShadow: _isPressed
+            boxShadow: _isPressed && !widget.disabled
                 ? [
                     BoxShadow(
-                      color: widget.color.withValues(alpha: 0.4),
+                      color: color.withValues(alpha: 0.4),
                       blurRadius: 12,
                       spreadRadius: 0,
                     ),
@@ -208,14 +310,14 @@ class _ActionButtonState extends State<_ActionButton> {
             children: [
               Icon(
                 widget.icon,
-                color: widget.color,
+                color: color,
                 size: 20,
               ),
               const SizedBox(height: 4),
               Text(
                 widget.label,
                 style: AppTheme.bodySmall.copyWith(
-                  color: widget.color,
+                  color: color,
                   fontWeight: FontWeight.w500,
                   fontSize: 10,
                 ),

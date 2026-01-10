@@ -8,7 +8,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 
@@ -19,12 +21,19 @@ class MediaProjectionService : Service() {
         private const val CHANNEL_ID = "media_projection_channel"
         private const val NOTIFICATION_ID = 1234
         
+        @Volatile
         private var isRunning = false
+        
+        @Volatile
+        private var isStarting = false
+        
+        private val handler = Handler(Looper.getMainLooper())
         
         fun isServiceRunning(): Boolean = isRunning
         
         fun start(context: Context) {
-            if (!isRunning) {
+            if (!isRunning && !isStarting) {
+                isStarting = true
                 Log.d(TAG, "Starting MediaProjectionService")
                 val intent = Intent(context, MediaProjectionService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -36,10 +45,26 @@ class MediaProjectionService : Service() {
         }
         
         fun stop(context: Context) {
-            Log.d(TAG, "Stopping MediaProjectionService")
-            val intent = Intent(context, MediaProjectionService::class.java)
-            context.stopService(intent)
-            isRunning = false
+            // Delay stop to ensure service has fully started
+            handler.postDelayed({
+                if (isRunning) {
+                    Log.d(TAG, "Stopping MediaProjectionService")
+                    val intent = Intent(context, MediaProjectionService::class.java)
+                    context.stopService(intent)
+                    isRunning = false
+                    isStarting = false
+                }
+            }, 500) // Wait 500ms before stopping
+        }
+        
+        fun stopNow(context: Context) {
+            if (isRunning) {
+                Log.d(TAG, "Stopping MediaProjectionService immediately")
+                val intent = Intent(context, MediaProjectionService::class.java)
+                context.stopService(intent)
+                isRunning = false
+                isStarting = false
+            }
         }
     }
     
@@ -47,14 +72,9 @@ class MediaProjectionService : Service() {
         super.onCreate()
         Log.d(TAG, "onCreate")
         createNotificationChannel()
-    }
-    
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        Log.d(TAG, "onStartCommand")
-        isRunning = true
         
+        // IMPORTANT: Call startForeground immediately in onCreate
         val notification = createNotification()
-        
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID, 
@@ -64,7 +84,13 @@ class MediaProjectionService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
-        
+        isRunning = true
+        isStarting = false
+    }
+    
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.d(TAG, "onStartCommand")
+        // startForeground already called in onCreate
         return START_STICKY
     }
     
@@ -74,6 +100,7 @@ class MediaProjectionService : Service() {
         super.onDestroy()
         Log.d(TAG, "onDestroy")
         isRunning = false
+        isStarting = false
     }
     
     private fun createNotificationChannel() {

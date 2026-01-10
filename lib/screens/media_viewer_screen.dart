@@ -46,13 +46,17 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 
   Future<void> _initializeMedia() async {
     try {
-      if (widget.mediaType == CommandType.screenshot) {
+      if (widget.mediaType == CommandType.screenshot || 
+          widget.mediaType == CommandType.frontCamera || 
+          widget.mediaType == CommandType.rearCamera) {
         // Just load the image - handled by Image.network
         setState(() => _isLoading = false);
       } else if (widget.mediaType == CommandType.audio) {
         await _initializeAudio();
       } else if (widget.mediaType == CommandType.screenRecord) {
         await _initializeVideo();
+      } else {
+        setState(() => _isLoading = false);
       }
     } catch (e) {
       setState(() {
@@ -211,12 +215,14 @@ class _MediaViewerScreenState extends State<MediaViewerScreen> {
 
     switch (widget.mediaType) {
       case CommandType.screenshot:
+      case CommandType.frontCamera:
+      case CommandType.rearCamera:
         return _buildScreenshotViewer(isDark);
       case CommandType.audio:
         return _buildAudioPlayer(isDark);
       case CommandType.screenRecord:
         return _buildVideoPlayer(isDark);
-      default:
+      case CommandType.location:
         return const SizedBox.shrink();
     }
   }

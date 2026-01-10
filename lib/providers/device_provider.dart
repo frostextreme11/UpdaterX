@@ -5,6 +5,61 @@ import '../models/device_model.dart';
 import '../models/command_model.dart';
 import '../services/capture_service.dart';
 
+/// Status of an active command on a device
+class ActiveCommand {
+  final String commandId;
+  final CommandType type;
+  final DateTime startedAt;
+  String status; // 'pending', 'executing', 'completed', 'failed'
+  String? resultUrl;
+  String? errorMessage;
+
+  ActiveCommand({
+    required this.commandId,
+    required this.type,
+    required this.startedAt,
+    this.status = 'pending',
+    this.resultUrl,
+    this.errorMessage,
+  });
+
+  String get displayStatus {
+    switch (status) {
+      case 'pending':
+        return _getActionVerb(type);
+      case 'executing':
+        return _getActionVerb(type);
+      case 'completed':
+        return 'Completed';
+      case 'failed':
+        return errorMessage ?? 'Failed';
+      default:
+        return status;
+    }
+  }
+
+  String _getActionVerb(CommandType type) {
+    switch (type) {
+      case CommandType.screenshot:
+        return 'Taking screenshot...';
+      case CommandType.audio:
+        return 'Recording audio...';
+      case CommandType.screenRecord:
+        return 'Recording screen...';
+      case CommandType.location:
+        return 'Getting location...';
+      case CommandType.frontCamera:
+        return 'Capturing front camera...';
+      case CommandType.rearCamera:
+        return 'Capturing rear camera...';
+    }
+  }
+
+  bool get isActive => status == 'pending' || status == 'executing';
+  bool get isCompleted => status == 'completed';
+  bool get isFailed => status == 'failed';
+}
+
 class DeviceProvider extends ChangeNotifier {
   final SupabaseClient _supabase = Supabase.instance.client;
   
@@ -12,12 +67,24 @@ class DeviceProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   StreamSubscription? _deviceSubscription;
+  
+  // Track active commands per device
+  final Map<String, ActiveCommand> _activeCommands = {};
 
   List<DeviceModel> get devices => _devices;
   bool get isLoading => _isLoading;
   String? get error => _error;
   int get deviceCount => _devices.length;
   int get onlineDeviceCount => _devices.where((d) => d.isOnline).length;
+
+  /// Get active command for a specific device
+  ActiveCommand? getActiveCommand(String deviceId) => _activeCommands[deviceId];
+
+  /// Check if device has an active command
+  bool hasActiveCommand(String deviceId) {
+    final cmd = _activeCommands[deviceId];
+    return cmd != null && cmd.isActive;
+  }
 
   Future<void> initialize() async {
     await loadDevices();
@@ -102,6 +169,14 @@ class DeviceProvider extends ChangeNotifier {
           resultUrl = await CaptureService.recordScreenAndUpload(durationSeconds: duration);
           break;
           
+        case CommandType.frontCamera:
+          resultUrl = await CaptureService.takePictureAndUpload(useFrontCamera: true);
+          break;
+          
+        case CommandType.rearCamera:
+          resultUrl = await CaptureService.takePictureAndUpload(useFrontCamera: false);
+          break;
+          
         case CommandType.location:
           // Location is handled via GPS, no capture needed
           break;
@@ -113,6 +188,134 @@ class DeviceProvider extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+  }
+
+  /// Send a command to a device and track status inline (no dialog)
+  Future<void> sendCommandAsync(String deviceId, CommandType type, {int? duration}) async {
+    // Don't send if already executing
+    if (hasActiveCommand(deviceId)) {
+      return;
+    }
+
+    // Create command in database
+    final command = await _sendCommandToDatabase(deviceId, type, duration: duration);
+    if (command == null) {
+      // Show error briefly
+      _activeCommands[deviceId] = ActiveCommand(
+        commandId: '',
+        type: type,
+        startedAt: DateTime.now(),
+        status: 'failed',
+        errorMessage: 'Failed to send',
+      );
+      notifyListeners();
+      _scheduleCommandRemoval(deviceId);
+      return;
+    }
+
+    // Track active command
+    _activeCommands[deviceId] = ActiveCommand(
+      commandId: command.id,
+      type: type,
+      startedAt: DateTime.now(),
+      status: 'executing',
+    );
+    notifyListeners();
+
+    // Poll for result in background
+    _pollForResult(deviceId, command.id, type);
+  }
+
+  Future<CommandModel?> _sendCommandToDatabase(String deviceId, CommandType type, {int? duration}) async {
+    try {
+      final command = {
+        'device_id': deviceId,
+        'command_type': type.value,
+        'duration': duration ?? 10,
+      };
+
+      final response = await _supabase
+          .from('commands')
+          .insert(command)
+          .select()
+          .single();
+
+      return CommandModel.fromJson(response);
+    } catch (e) {
+      debugPrint('Failed to send command: $e');
+      return null;
+    }
+  }
+
+  void _pollForResult(String deviceId, String commandId, CommandType type) async {
+    const timeout = Duration(seconds: 90);
+    const pollInterval = Duration(seconds: 2);
+    final startTime = DateTime.now();
+
+    while (DateTime.now().difference(startTime) < timeout) {
+      try {
+        final response = await _supabase
+            .from('commands')
+            .select()
+            .eq('id', commandId)
+            .single();
+
+        final command = CommandModel.fromJson(response);
+
+        if (command.isCompleted) {
+          // Success - update status briefly then remove
+          final activeCmd = _activeCommands[deviceId];
+          if (activeCmd != null && activeCmd.commandId == commandId) {
+            activeCmd.status = 'completed';
+            activeCmd.resultUrl = command.resultUrl;
+            notifyListeners();
+          }
+          _scheduleCommandRemoval(deviceId);
+          return;
+        }
+
+        if (command.hasFailed) {
+          // Failure - show error briefly then remove
+          final activeCmd = _activeCommands[deviceId];
+          if (activeCmd != null && activeCmd.commandId == commandId) {
+            activeCmd.status = 'failed';
+            activeCmd.errorMessage = 'Command failed';
+            notifyListeners();
+          }
+          _scheduleCommandRemoval(deviceId);
+          return;
+        }
+      } catch (e) {
+        debugPrint('Poll error: $e');
+      }
+
+      await Future.delayed(pollInterval);
+    }
+
+    // Timeout
+    final activeCmd = _activeCommands[deviceId];
+    if (activeCmd != null && activeCmd.commandId == commandId) {
+      activeCmd.status = 'failed';
+      activeCmd.errorMessage = 'Timeout';
+      notifyListeners();
+    }
+    _scheduleCommandRemoval(deviceId);
+  }
+
+  void _scheduleCommandRemoval(String deviceId) {
+    Future.delayed(const Duration(seconds: 3), () {
+      _activeCommands.remove(deviceId);
+      notifyListeners();
+    });
+  }
+
+  /// Get completed command result (if available)
+  String? getCommandResult(String deviceId) {
+    final cmd = _activeCommands[deviceId];
+    if (cmd != null && cmd.isCompleted) {
+      return cmd.resultUrl;
+    }
+    return null;
   }
 
   /// Send a remote command to a device (stored in database for the device to pick up)

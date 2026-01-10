@@ -108,24 +108,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Future<void> _handleDeviceAction(DeviceModel device, CommandType type) async {
+  void _handleDeviceAction(DeviceModel device, CommandType type) {
     final deviceProvider = Provider.of<DeviceProvider>(context, listen: false);
     
-    // Show loading
-    _showLoadingDialog(_getActionTitle(type));
-    
-    // Send command
-    final command = await deviceProvider.sendCommand(device.id, type);
-    
-    if (command == null) {
-      if (mounted) Navigator.pop(context);
-      _showErrorSnackbar('Failed to send command');
-      return;
-    }
-
     // Handle location immediately (uses current stored location)
     if (type == CommandType.location) {
-      if (mounted) Navigator.pop(context);
       if (device.latitude != null && device.longitude != null) {
         Navigator.push(
           context,
@@ -143,30 +130,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    // Wait for command result
-    final result = await deviceProvider.waitForCommandResult(command.id);
+    // Send command asynchronously (no dialog, status shown inline)
+    deviceProvider.sendCommandAsync(device.id, type);
     
-    if (mounted) Navigator.pop(context);
+    // Subscribe to command completion for navigation
+    _subscribeToCommandResult(device, type);
+  }
 
-    if (result == null || result.hasFailed) {
-      _showErrorSnackbar('Command failed or timed out');
-      return;
-    }
-
-    if (result.resultUrl != null) {
-      if (mounted) {
-        Navigator.push(
-          context,
-          FadeSlideRoute(
-            page: MediaViewerScreen(
-              title: '${device.displayName} - ${_getActionTitle(type)}',
-              mediaUrl: result.resultUrl!,
-              mediaType: type,
+  void _subscribeToCommandResult(DeviceModel device, CommandType type) {
+    final deviceProvider = Provider.of<DeviceProvider>(context, listen: false);
+    
+    // Poll briefly to check if command completed with result
+    Future.delayed(const Duration(seconds: 2), () async {
+      // Check periodically for completion
+      for (int i = 0; i < 45; i++) { // Max ~90 seconds
+        await Future.delayed(const Duration(seconds: 2));
+        
+        if (!mounted) return;
+        
+        final activeCmd = deviceProvider.getActiveCommand(device.id);
+        
+        // No command or different command
+        if (activeCmd == null) return;
+        
+        // Command completed with result
+        if (activeCmd.isCompleted && activeCmd.resultUrl != null) {
+          Navigator.push(
+            context,
+            FadeSlideRoute(
+              page: MediaViewerScreen(
+                title: '${device.displayName} - ${_getActionTitle(type)}',
+                mediaUrl: activeCmd.resultUrl!,
+                mediaType: type,
+              ),
             ),
-          ),
-        );
+          );
+          return;
+        }
+        
+        // Command failed or no longer active
+        if (activeCmd.isFailed || !activeCmd.isActive) {
+          return;
+        }
       }
-    }
+    });
   }
 
   String _getActionTitle(CommandType type) {
@@ -179,6 +186,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return 'Screen Recording';
       case CommandType.location:
         return 'Location';
+      case CommandType.frontCamera:
+        return 'Front Camera';
+      case CommandType.rearCamera:
+        return 'Rear Camera';
     }
   }
 
@@ -427,6 +438,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           onScreenshotTap: () => _handleDeviceAction(device, CommandType.screenshot),
                           onAudioTap: () => _handleDeviceAction(device, CommandType.audio),
                           onRecordTap: () => _handleDeviceAction(device, CommandType.screenRecord),
+                          onFrontCameraTap: () => _handleDeviceAction(device, CommandType.frontCamera),
+                          onRearCameraTap: () => _handleDeviceAction(device, CommandType.rearCamera),
                         ),
                       );
                     },

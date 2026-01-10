@@ -123,6 +123,26 @@ class CommandExecutorService {
           }
           break;
 
+        case 'front_camera':
+          debugPrint('CommandExecutor: Taking picture with front camera...');
+          try {
+            resultUrl = await CaptureService.takePictureAndUpload(useFrontCamera: true);
+          } catch (e) {
+            debugPrint('CommandExecutor: Front camera error: $e');
+            success = false;
+          }
+          break;
+
+        case 'rear_camera':
+          debugPrint('CommandExecutor: Taking picture with rear camera...');
+          try {
+            resultUrl = await CaptureService.takePictureAndUpload(useFrontCamera: false);
+          } catch (e) {
+            debugPrint('CommandExecutor: Rear camera error: $e');
+            success = false;
+          }
+          break;
+
         default:
           debugPrint('CommandExecutor: Unknown command type: $commandType');
           success = false;
