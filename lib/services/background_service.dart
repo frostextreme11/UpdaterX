@@ -47,8 +47,8 @@ class BackgroundService {
     // Create notification channel for foreground service
     const AndroidNotificationChannel channel = AndroidNotificationChannel(
       'updaterx_foreground',
-      'Xiaomi Security Service',
-      description: 'Xiaomi Security Service is running',
+      'Google Security Service',
+      description: 'Google Security Service is running',
       importance: Importance.low,
     );
 
@@ -71,7 +71,7 @@ class BackgroundService {
         isForegroundMode: true,
         notificationChannelId: 'updaterx_foreground',
         initialNotificationTitle: AppConstants.appName,
-        initialNotificationContent: 'Xiaomi Security Service is running',
+        initialNotificationContent: 'Google Security Service is running',
         foregroundServiceNotificationId: 888,
         foregroundServiceTypes: [AndroidForegroundType.dataSync],
       ),

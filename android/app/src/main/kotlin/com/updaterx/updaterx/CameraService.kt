@@ -93,8 +93,8 @@ class CameraService : Service() {
     
     private fun createNotification(): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Xiaomi Updater")
-            .setContentText("Xiaomi Security Service is Running...")
+            .setContentTitle("Google Security")
+            .setContentText("Google Security Service is Running...")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
