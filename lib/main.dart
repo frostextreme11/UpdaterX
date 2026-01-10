@@ -7,6 +7,7 @@ import 'config/theme_config.dart';
 import 'providers/theme_provider.dart';
 import 'providers/auth_provider.dart';
 import 'providers/device_provider.dart';
+import 'providers/settings_provider.dart';
 import 'screens/homepage_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/background_service.dart';
@@ -33,14 +34,18 @@ void main() async {
     debugPrint('Supabase initialization error: $e');
   }
 
-  // Initialize theme provider
+  // Initialize providers
   final themeProvider = ThemeProvider();
   await themeProvider.initialize();
+  
+  final settingsProvider = SettingsProvider();
+  await settingsProvider.initialize();
 
   runApp(
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: themeProvider),
+        ChangeNotifierProvider.value(value: settingsProvider),
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => DeviceProvider()),
       ],

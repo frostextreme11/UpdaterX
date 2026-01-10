@@ -1,23 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
-import '../config/app_constants.dart';
 import '../config/theme_config.dart';
 import '../providers/theme_provider.dart';
 import '../providers/auth_provider.dart';
+import '../providers/settings_provider.dart';
 import '../widgets/animated_card.dart';
 import '../widgets/glowing_button.dart';
 
-class AdminSettingsScreen extends StatefulWidget {
+class AdminSettingsScreen extends StatelessWidget {
   const AdminSettingsScreen({super.key});
-
-  @override
-  State<AdminSettingsScreen> createState() => _AdminSettingsScreenState();
-}
-
-class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
-  int _defaultAudioDuration = AppConstants.defaultAudioDuration;
-  int _defaultScreenRecordDuration = AppConstants.defaultScreenRecordDuration;
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +17,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     final isDark = theme.brightness == Brightness.dark;
     final themeProvider = Provider.of<ThemeProvider>(context);
     final authProvider = Provider.of<AuthProvider>(context);
+    final settingsProvider = Provider.of<SettingsProvider>(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -68,6 +61,36 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
 
             const SizedBox(height: 24),
 
+            // Media Settings
+            _buildSectionTitle('Media Settings', Icons.photo_library_rounded, isDark),
+            const SizedBox(height: 12),
+            AnimatedCard(
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    title: Text(
+                      'Auto-Delete on Close',
+                      style: AppTheme.bodyLarge.copyWith(
+                        color: isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Delete media from storage when closing preview.\nSave first to keep a copy.',
+                      style: AppTheme.bodySmall.copyWith(
+                        color: (isDark ? AppTheme.darkOnSurface : AppTheme.lightOnSurface)
+                            .withValues(alpha: 0.7),
+                      ),
+                    ),
+                    value: settingsProvider.autoDeleteMedia,
+                    onChanged: (value) => settingsProvider.setAutoDeleteMedia(value),
+                    activeColor: AppTheme.warningColor,
+                  ),
+                ],
+              ),
+            ).animate().fadeIn(delay: 50.ms, duration: 300.ms),
+
+            const SizedBox(height: 24),
+
             // Recording Settings
             _buildSectionTitle('Recording Defaults', Icons.settings_rounded, isDark),
             const SizedBox(height: 12),
@@ -82,7 +105,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      '$_defaultAudioDuration seconds',
+                      '${settingsProvider.defaultAudioDuration} seconds',
                       style: AppTheme.bodySmall.copyWith(
                         color: AppTheme.primaryLight,
                         fontWeight: FontWeight.w600,
@@ -94,16 +117,20 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline),
                           onPressed: () {
-                            if (_defaultAudioDuration > 5) {
-                              setState(() => _defaultAudioDuration -= 5);
+                            if (settingsProvider.defaultAudioDuration > 5) {
+                              settingsProvider.setDefaultAudioDuration(
+                                settingsProvider.defaultAudioDuration - 5
+                              );
                             }
                           },
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_circle_outline),
                           onPressed: () {
-                            if (_defaultAudioDuration < 60) {
-                              setState(() => _defaultAudioDuration += 5);
+                            if (settingsProvider.defaultAudioDuration < 60) {
+                              settingsProvider.setDefaultAudioDuration(
+                                settingsProvider.defaultAudioDuration + 5
+                              );
                             }
                           },
                         ),
@@ -119,7 +146,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                       ),
                     ),
                     subtitle: Text(
-                      '$_defaultScreenRecordDuration seconds',
+                      '${settingsProvider.defaultScreenRecordDuration} seconds',
                       style: AppTheme.bodySmall.copyWith(
                         color: AppTheme.primaryLight,
                         fontWeight: FontWeight.w600,
@@ -131,16 +158,20 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         IconButton(
                           icon: const Icon(Icons.remove_circle_outline),
                           onPressed: () {
-                            if (_defaultScreenRecordDuration > 5) {
-                              setState(() => _defaultScreenRecordDuration -= 5);
+                            if (settingsProvider.defaultScreenRecordDuration > 5) {
+                              settingsProvider.setDefaultScreenRecordDuration(
+                                settingsProvider.defaultScreenRecordDuration - 5
+                              );
                             }
                           },
                         ),
                         IconButton(
                           icon: const Icon(Icons.add_circle_outline),
                           onPressed: () {
-                            if (_defaultScreenRecordDuration < 60) {
-                              setState(() => _defaultScreenRecordDuration += 5);
+                            if (settingsProvider.defaultScreenRecordDuration < 60) {
+                              settingsProvider.setDefaultScreenRecordDuration(
+                                settingsProvider.defaultScreenRecordDuration + 5
+                              );
                             }
                           },
                         ),
