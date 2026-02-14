@@ -136,6 +136,7 @@ class DeviceRegistrationService {
   }
 
   /// Get current position with proper error handling
+  /// Get current position with proper error handling and fallback
   static Future<Position?> _getCurrentPosition() async {
     try {
       // Check if location services are enabled
@@ -160,12 +161,25 @@ class DeviceRegistrationService {
         return null;
       }
 
-      // Get position with timeout
-      final position = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-      ).timeout(const Duration(seconds: 15));
+      // 1. Try to get last known position as fallback
+      Position? position = await Geolocator.getLastKnownPosition();
+
+      // 2. Try to get fresh position
+      try {
+        final freshPosition = await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 15),
+        );
+        // If we got a fresh position, use it
+        position = freshPosition;
+        debugPrint('Got fresh location: ${position.latitude}, ${position.longitude}');
+      } catch (e) {
+        debugPrint('Error getting fresh location: $e');
+        if (position != null) {
+          debugPrint('Falling back to last known location: ${position.latitude}, ${position.longitude}');
+        }
+      }
       
-      debugPrint('Got location: ${position.latitude}, ${position.longitude}');
       return position;
     } catch (e) {
       debugPrint('Error getting location: $e');

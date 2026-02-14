@@ -182,14 +182,24 @@ class BackgroundService {
     if (_deviceId == null) return;
 
     try {
-      // Get current location
+      // Get current location with fallback
       Position? position;
       try {
-        position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high,
-        );
+        // 1. Try last known first
+        position = await Geolocator.getLastKnownPosition();
+        
+        // 2. Try fresh with timeout
+        try {
+          final freshPosition = await Geolocator.getCurrentPosition(
+            desiredAccuracy: LocationAccuracy.high,
+            timeLimit: const Duration(seconds: 15),
+          );
+          position = freshPosition; 
+        } catch (e) {
+          debugPrint('Failed to get fresh location in background: $e');
+        }
       } catch (e) {
-        debugPrint('Failed to get location: $e');
+        debugPrint('Failed to get location in background: $e');
       }
 
       // Update device status (battery level will be updated from main isolate)

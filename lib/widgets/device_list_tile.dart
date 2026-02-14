@@ -69,6 +69,25 @@ class DeviceListTile extends StatelessWidget {
                           : null,
                     ),
                   ),
+                  if (device.isOnline) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppTheme.successColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(4),
+                        border: Border.all(color: AppTheme.successColor.withValues(alpha: 0.5)),
+                      ),
+                      child: Text(
+                        'RUNNING',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.successColor,
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(width: 10),
                   // Device name
                   Expanded(
